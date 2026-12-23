@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Office as Engine } from "../engine/office";
-import { discoveries } from "../content";
+import { caseById, discoveries, intro } from "../content";
+import { useAddress } from "./address";
 import { store, useOffice } from "../store";
 import { Panels } from "./Panels";
 
 const family = (v: string) => getComputedStyle(document.body).getPropertyValue(v).trim() || "monospace";
 
-export function Office() {
+/** `file` is the case this address is about, for somebody who followed a link straight to it. */
+export function Office({ file }: { file?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const label = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
@@ -38,6 +40,7 @@ export function Office() {
         ]);
         if (dead || !canvas.current) return;
         e = new mod.Office(canvas.current, fonts);
+        e.waiting = file ?? null;
         setEngine(e);
         if (new URLSearchParams(location.search).has("debug")) Object.assign(window, { office: e, officeStore: store });
         await e.boot();
@@ -48,7 +51,8 @@ export function Office() {
     })();
     const un = store.subscribe(() => { if (store.get().phase === "failed") plain(); });
     return () => { dead = true; un(); e?.dispose(); };
-  }, []);
+  }, [file]);
+  useAddress(engine, file);
 
   useEffect(() => {
     const move = (e: PointerEvent) => { if (label.current) label.current.style.transform = `translate(${Math.min(e.clientX + 18, innerWidth - 190)}px, ${Math.min(e.clientY + 20, innerHeight - 40)}px)`; };
@@ -71,7 +75,7 @@ export function Office() {
     <div className={`of ${s.busy ? "of-busy" : ""}`}>
       <canvas ref={canvas} className="of-canvas" aria-label="André's basement office. Everything in it is also in the list of things to look at." role="img" />
 
-      {!room && <Dark dark={dark} progress={s.progress} onLight={() => engine?.wake()} />}
+      {!room && <Dark dark={dark} progress={s.progress} file={file} onLight={() => engine?.wake()} />}
 
       {room && engine && (
         <>
@@ -110,13 +114,17 @@ export function Office() {
 
 const lines = ["Down the stairs.", "Past the boiler.", "Second door. The one with the light off."];
 
-function Dark({ dark, progress, onLight }: { dark: boolean; progress: number; onLight: () => void }) {
+function Dark({ dark, progress, file, onLight }: { dark: boolean; progress: number; file?: string; onLight: () => void }) {
+  const c = file ? caseById(file) : undefined;
   const n = Math.min(lines.length, 1 + Math.floor(progress * lines.length));
   return (
     <div className="of-dark">
-      <h1 className="of-name">André Figueira</h1>
+      <div className="of-who">
+        <h1>{intro.name}</h1>
+        <p>{intro.line}</p>
+      </div>
       <div className="of-dark-in">
-        <p className="of-steps">{lines.slice(0, dark ? lines.length : n).map((l) => <span key={l}>{l}</span>)}</p>
+        <p className="of-steps">{lines.slice(0, dark ? lines.length : n).map((l) => <span key={l}>{l}</span>)}{c && dark && <span className="of-asked">The {c.title} file is out for you.</span>}</p>
         {dark
           ? <button type="button" className="of-light" autoFocus onClick={onLight}>Turn the lamp on</button>
           : <p className="of-wait" role="status">Feeling for the handle, {Math.round(progress * 100)}%</p>}

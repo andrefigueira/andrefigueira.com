@@ -12,6 +12,8 @@ export type Case = {
   status: string;
   stamp?: string;
   body: string[];
+  /** The longer story, for the file itself. */
+  more?: { title: string; text: string[] }[];
   facts: [string, string][];
   link?: string;
   linkLabel?: string;
@@ -168,8 +170,21 @@ export const cases: Case[] = [
       "Loyalty and promotions behind the tills at Tesco, ASDA and Loblaws. I designed the event system that writes down what happens, more than seven billion times a year.",
       "I also built the Go framework that let us move services out of an old PHP application one at a time, and swapped the wallet engine while the shops stayed open.",
     ],
-    facts: [["Events a year", "7 billion and up"], ["That is", "222 every second"], ["Languages", "Go, PHP, SQL"]],
-    photos: [], pen: "including Christmas Day",
+    more: [
+      { title: "Seven billion of anything", text: [
+        "Somebody scans a loyalty card, spends a voucher or earns a point, and other systems want to hear about it. The event system records each one and passes it on. Workers feed Google Pub/Sub, and every message can be shaped to suit whatever is listening at the other end.",
+        "Spread evenly, seven billion a year is 222 every second. Nobody shops evenly. You build for the Saturday before Christmas and let February look after itself.",
+      ] },
+      { title: "Getting out of the big PHP application", text: [
+        "You can't close the shops for a year while you do a rewrite. I built a Go framework that gave every new service the same bones, and our engineers used it to lift pieces out one at a time.",
+      ] },
+      { title: "Changing the wallet engine", text: [
+        "The wallet is the part that knows what you've saved up. I led the move to a new engine underneath it with no downtime. If you were at a till that day, you didn't notice, and that was the job.",
+      ] },
+    ],
+    facts: [["Events a year", "7 billion and up"], ["That is", "222 every second"], ["Wallet downtime", "None"], ["Built with", "Go, PHP, SQL, Pub/Sub"]],
+    photos: [{ src: m("eagleeye"), alt: "Two hundred and twenty-two tally marks drawn in biro on squared paper, labelled one second", note: "one second, to scale" }, { src: m("eagleeye2"), alt: "A sketch of three shop tills wired through a switch, with the old wallet crossed out and the new one connected", note: "the plan, more or less" }],
+    pen: "including Christmas Day",
   },
   {
     id: "watchshop", no: "AF-0031", drawer: 4, title: "Watchshop", kind: "Engineer", year: "2014 to 2016", status: "Closed", stamp: "CLOSED",
@@ -212,8 +227,48 @@ export const cases: Case[] = [
   },
 ];
 
+export const filePath = (id: string) => `/files/${id}/`;
 export const caseById = (id: string) => cases.find((c) => c.id === id);
 export const inDrawer = (d: number) => cases.filter((c) => c.drawer === d);
+
+/** The cardboard boxes on the shelves. All of it is real and most of it is still on GitHub. */
+export type Junk = { name: string; year: string; text: string; repo?: string };
+export type EvidenceBox = { id: string; label: string; note: string; items: Junk[] };
+export const boxes: EvidenceBox[] = [
+  {
+    id: "early", label: "The early years", note: "PHP, mostly. Handle with care, it was a different time.",
+    items: [
+      { name: "GuruCoder Tutorials", year: "2012", text: "I had a YouTube channel teaching PHP. This is all the source code from it.", repo: "GuruCoder-Tutorials" },
+      { name: "Contact Importer", year: "2012", text: "Pulled your address book out of Yahoo and Gmail. People used to agree to that.", repo: "Contact-Importer" },
+      { name: "PHP WebSockets Chat", year: "2013", text: "A chat room in PHP, which is a strange place to keep a chat room. I rewrote it twelve years later because it was bothering me.", repo: "PHP-MySQL-WebSockets-Chat" },
+      { name: "Memcache Monitor", year: "2013", text: "The readme asks you not to base any of your own code on it. I stand by that.", repo: "memcache-monitor" },
+      { name: "Schematic", year: "2013", text: "Database migrations, never quite finished. Then I found Laravel, which had finished them.", repo: "Schematic" },
+      { name: "Vine", year: "2014", text: "A PHP client for Vine. The client outlived Vine.", repo: "Vine" },
+    ],
+  },
+  {
+    id: "a-f", label: "Side projects, A to F", note: "Filed under a full stop, which tells you how the filing went.",
+    items: [
+      { name: ".context", year: "2025", text: "The most popular thing I've put on GitHub. I tested the idea properly, it didn't hold up, so I archived it and wrote down everything I got wrong.", repo: ".context" },
+      { name: "Autocompleter", year: "2015", text: "Finishes your sentences, whether or not you were finished.", repo: "autocompleter" },
+      { name: "Blog Article Faker", year: "2016", text: "Writes fake blog posts for testing. The whole internet does this now.", repo: "BlogArticleFaker" },
+      { name: "Brain Computer Interface", year: "2026", text: "A name, a description and no files. The brain half is still in progress.", repo: "brain-computer-interface" },
+      { name: "fields.js", year: "2012", text: "Replaces the browser's ugly dropdowns. I've been fighting that dropdown since 2012 and I'm not done.", repo: "fields.js" },
+    ],
+  },
+  {
+    id: "g-z", label: "Side projects, G to Z", note: "Overflow. The lid doesn't close.",
+    items: [
+      { name: "Gargantua", year: "2026", text: "The black hole from Interstellar in a browser tab, worked out pixel by pixel with no textures at all.", repo: "gargantua" },
+      { name: "Laralite", year: "2020", text: "I wrote my own CMS. Everybody does it once.", repo: "laralite-module" },
+      { name: "LimitCounter", year: "2012", text: "Counts how many characters you have left. One job.", repo: "LimitCounter" },
+      { name: "Supervisord Manager", year: "2016", text: "A web page for minding background processes. I built it again in 2018 and called it Supervisor Manager, having learned nothing about names.", repo: "supervisord-manager" },
+      { name: "SUSAN", year: "2026", text: "An experiment to see whether a language model behaves differently when it can feel its own state. The first run made four predictions and got none of them right. I published it anyway.", repo: "susan" },
+      { name: "Unimatrix", year: "2025", text: "Reads symbols out of brainwaves through a headset. Thinking louder doesn't help.", repo: "unimatrix" },
+    ],
+  },
+];
+export const boxById = (id: string) => boxes.find((b) => b.id === id);
 
 export type Pin = { title: string; text: string; caseId?: string };
 export const pins: Record<string, Pin> = {

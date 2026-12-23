@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Office as Engine } from "../engine/office";
-import { caseById, cases, contact, discoveries, drawers, inDrawer, letter, letterMail, type Case } from "../content";
+import { boxById, boxes, caseById, cases, contact, discoveries, drawers, filePath, inDrawer, letter, letterMail, type Case, type EvidenceBox } from "../content";
 import { store, type Panel } from "../store";
 
 type Props = { engine: Engine; panel: Panel; focus: string | null; dialled: string; found: string[] };
@@ -12,6 +12,7 @@ export function Panels({ engine, panel, focus, dialled, found }: Props) {
   if (panel) {
     switch (panel.type) {
       case "case": { const c = caseById(panel.id); return c ? <CaseFile key={c.id} c={c} engine={engine} /> : null; }
+      case "box": { const b = boxById(panel.id); return b ? <Evidence key={b.id} b={b} engine={engine} /> : null; }
       case "caption":
         return (
           <aside className="of-card" key={panel.key ?? panel.title} aria-live="polite">
@@ -69,13 +70,47 @@ function CaseFile({ c, engine }: { c: Case; engine: Engine }) {
           </div>
         )}
         {c.body.map((b) => <p key={b.slice(0, 24)}>{b}</p>)}
+        {c.more?.map((s) => <section key={s.title}><h3>{s.title}</h3>{s.text.map((t) => <p key={t.slice(0, 24)}>{t}</p>)}</section>)}
         {c.redacted && <Redacted lines={c.redacted} engine={engine} />}
         <dl>{c.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {c.pen && <p className="of-pen">{c.pen}</p>}
         <footer>
           {c.link && <a href={c.link} target="_blank" rel="noopener">Visit {c.linkLabel}</a>}
           {next !== c && <button type="button" onClick={() => engine.openCase(next.id)}>Next file: {next.title}</button>}
+          <CopyLink path={filePath(c.id)} />
         </footer>
+      </div>
+    </Sheet>
+  );
+}
+
+function CopyLink({ path }: { path: string }) {
+  const copy = async () => {
+    const url = location.origin + path;
+    try { await navigator.clipboard.writeText(url); store.toast("Link copied. It opens on this file."); } catch { store.toast(url, 8000); }
+  };
+  return <button type="button" onClick={() => void copy()}>Copy a link to this file</button>;
+}
+
+function Evidence({ b, engine }: { b: EvidenceBox; engine: Engine }) {
+  const next = boxes[(boxes.indexOf(b) + 1) % boxes.length];
+  return (
+    <Sheet label={`Evidence box, ${b.label}`} className="of-file of-box">
+      <div className="of-page">
+        <header>
+          <p className="of-no">Evidence</p>
+          <h2>{b.label}</h2>
+          <p className="of-kind">{b.note}</p>
+        </header>
+        <ul className="of-junk">
+          {b.items.map((i) => (
+            <li key={i.name}>
+              <h3>{i.repo ? <a href={`https://github.com/andrefigueira/${i.repo}`} target="_blank" rel="noopener">{i.name}</a> : i.name}<span>{i.year}</span></h3>
+              <p>{i.text}</p>
+            </li>
+          ))}
+        </ul>
+        <footer><button type="button" onClick={() => engine.openBox(next.id)}>Next box: {next.label}</button></footer>
       </div>
     </Sheet>
   );
@@ -112,6 +147,10 @@ function Index({ engine }: { engine: Engine }) {
             <ul>{inDrawer(i).map((c) => <li key={c.id}><button type="button" onClick={() => engine.openCase(c.id)}><b>{c.title}</b><span>{c.kind}, {c.year}</span></button></li>)}</ul>
           </section>
         ))}
+        <section>
+          <h3>On the shelves</h3>
+          <ul>{boxes.map((b) => <li key={b.id}><button type="button" onClick={() => engine.openBox(b.id)}><b>{b.label}</b><span>Evidence box, {b.items.length} things</span></button></li>)}</ul>
+        </section>
         <section><h3>Bottom right</h3><p className="of-pen">locked. ask yourself what year it started</p></section>
       </div>
     </Sheet>

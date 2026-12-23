@@ -2,6 +2,7 @@
 
 public/room/room.json + room.bin (gzip)   geometry
 public/room/<atlas>_<group>.webp          lightmaps, stored as cbrt(value / max)
+Then pack.mjs rearranges room.bin and writes small.bin.
 """
 import subprocess, time
 from concurrent.futures import ThreadPoolExecutor
@@ -375,3 +376,4 @@ for o in ALL:
 with ThreadPoolExecutor(5) as pool:
     list(pool.map(run_webp, jobs))
 say("done", len(meshes), "draws,", len(blob) // 1024, "KB raw,", os.path.getsize(f"{PUBLIC}/room.bin") // 1024, "KB gzip")
+subprocess.run(["node", os.path.join(HERE, "pack.mjs")], check=True)   # smaller room.bin, small.bin for the first view

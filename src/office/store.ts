@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 export type Action = { label: string; run?: () => void; href?: string };
 export type Panel =
   | { type: "case"; id: string }
+  | { type: "box"; id: string }
   | { type: "caption"; title: string; text: string; actions?: Action[]; key?: string }
   | { type: "typewriter" }
   | { type: "contact" }

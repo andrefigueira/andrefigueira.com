@@ -2,10 +2,11 @@
 // placed where they belong in the room so they move as you turn. Tones, the radio, static and
 // everything uncanny are still made here from oscillators and noise.
 
+import { asset } from "./assets";
+
 type Ctx = AudioContext;
 type At = [number, number, number];
 type Bank = { mark: number; fx: Record<string, [number, number][]>; beds: Record<string, [number, number][]> };
-const BASE = "/room/audio/";
 const DTMF: Record<string, [number, number]> = {
   "1": [697, 1209], "2": [697, 1336], "3": [697, 1477], "4": [770, 1209], "5": [770, 1336], "6": [770, 1477],
   "7": [852, 1209], "8": [852, 1336], "9": [852, 1477], "*": [941, 1209], "0": [941, 1336], "#": [941, 1477],
@@ -43,8 +44,8 @@ export class Sound {
 
   /** Fetch the recordings early; they can only be decoded once somebody has clicked. */
   load() {
-    const get = (f: string) => fetch(BASE + f).then((r) => { if (!r.ok) throw new Error(f); return r; });
-    this.raw ??= Promise.all([get("audio.json").then((r) => r.json() as Promise<Bank>), get("fx.mp3").then((r) => r.arrayBuffer()), get("beds.mp3").then((r) => r.arrayBuffer())]).catch(() => null);
+    const get = (f: string) => asset(`audio/${f}`);
+    this.raw ??= Promise.all([get("audio.json").then((b) => JSON.parse(new TextDecoder().decode(b)) as Bank), get("fx.mp3").then((b) => b.buffer), get("beds.mp3").then((b) => b.buffer)]).catch(() => null);
   }
 
   /** Must be called from a click or key press. */

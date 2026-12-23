@@ -1,39 +1,28 @@
 import {
   BufferAttribute, BufferGeometry, DoubleSide, Group, IUniform, LinearFilter, Mesh, NoColorSpace, RepeatWrapping, SRGBColorSpace,
-  Matrix4, Scene, ShaderMaterial, Sphere, Texture, TextureLoader, Vector3, Vector4,
+  Matrix4, Scene, ShaderMaterial, Sphere, Texture, Vector3, Vector4,
 } from "three";
+import { asset, gunzip, picture, Unpack } from "./assets";
 import { roomFrag, roomVert } from "./shaders";
 
 type MeshInfo = {
-  mat: string; kind: "lm" | "vc" | "probe" | "live"; atlas: string; mover: string; nv: number; ni: number; wide: boolean;
-  lo: number[]; ex: number[]; ulo: number[]; uex: number[]; p: number; n: number; a: number; b?: number; c?: number; i: number;
+  mat: string; kind: "lm" | "vc" | "probe" | "live"; atlas: string; mover: string; nv: number; ni: number;
+  lo: number[]; ex: number[]; ulo: number[]; uex: number[]; b?: 1; c?: 1;
 };
 type MatInfo = { map?: string; color: number[]; rough?: number; metal?: number; emis?: number };
 export type Box = [number[], number[]];
 export type RoomData = {
   meshes: MeshInfo[]; mats: Record<string, MatInfo>; anchors: Record<string, Box>; ranges: number[]; curve?: number; lights: number[][];
   probes: { x: number[]; y: number[]; z: number[]; v: number[][] };
+  /** Where each small texture sits in small.bin: start, length. */
+  small: Record<string, [number, number]>;
 };
 export type Uniforms = Record<string, IUniform>;
 
-const BASE = "/room/";
 const NORMALS: Record<string, number> = { block: 0.9, floor: 0.55, ceiling: 0.9, wood: 0.5, metal: 0.45, cork: 1 };
-
-async function fetchBytes(url: string, onBytes: (n: number) => void) {
-  const r = await fetch(url);
-  if (!r.ok || !r.body) throw new Error(`${url} ${r.status}`);
-  const rd = r.body.getReader(), parts: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await rd.read();
-    if (done) break;
-    parts.push(value); n += value.length; onBytes(n);
-  }
-  const out = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-}
+// what gets its full detail first: the light, then whatever is biggest from the chair
+const FIRST = ["shell_", "props_", "block", "wood", "papers", "cork", "poster_alone", "i_typewriter", "i_lamp", "ceiling", "floor"];
+const rank = (n: string) => { const i = FIRST.findIndex((f) => n.startsWith(f)); return i < 0 ? FIRST.length : i; };
 
 export class Room {
   data!: RoomData;
@@ -41,7 +30,7 @@ export class Room {
   meshes = new Map<string, Mesh<BufferGeometry, ShaderMaterial>[]>();
   live = new Map<string, Mesh<BufferGeometry, ShaderMaterial>>();
   private tex = new Map<string, Texture>();
-  private loader = new TextureLoader();
+  private gone = false;
 
   constructor(private scene: Scene, readonly shared: Uniforms, private aniso: number) {}
 
@@ -49,7 +38,7 @@ export class Room {
     const k = name;
     let t = this.tex.get(k);
     if (t) return t;
-    t = this.loader.load(`${BASE}${name}.webp`, undefined, undefined, () => this.failed.push(name));
+    t = new Texture();
     t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
     if (wrap) t.wrapS = t.wrapT = RepeatWrapping;
     t.anisotropy = this.aniso;
@@ -58,32 +47,48 @@ export class Room {
   }
   readonly failed: string[] = [];
 
+  /** Everything needed to turn the lamp on: the shapes, and a small copy of every texture. */
   async load(progress: (v: number) => void) {
-    const mgr = this.loader.manager;
-    let bytes = 0, tex = 0;
-    const report = () => progress(Math.min(1, (bytes / 2_600_000) * 0.55 + tex * 0.45));
-    const [json, packed] = await Promise.all([
-      fetch(`${BASE}room.json`).then((r) => { if (!r.ok) throw new Error("room.json"); return r.json() as Promise<RoomData>; }),
-      fetchBytes(`${BASE}room.bin`, (n) => { bytes = n; report(); }),
-    ]);
-    this.data = json;
-    let buf: ArrayBuffer = packed.buffer;
-    if (packed[0] === 0x1f && packed[1] === 0x8b) {
-      buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-    }
-    const done = new Promise<void>((res) => {
-      mgr.onProgress = (_u, l, t) => { tex = l / Math.max(t, 30); report(); };
-      mgr.onLoad = () => res();
-    });
+    const parts = [[0, 1_860_000], [0, 340_000]];
+    const report = (i: number) => (got: number, of: number) => { parts[i] = [got, of]; progress((parts[0][0] + parts[1][0]) / (parts[0][1] + parts[1][1])); };
+    const [json, shapes, small] = await Promise.all([asset("room.json"), asset("room.bin", report(0)).then(gunzip), asset("small.bin", report(1))]);
+    const d = (this.data = JSON.parse(new TextDecoder().decode(json)) as RoomData);
     const atlas = (a: string) => [0, 1, 2, 3].map((g) => {
       const t = this.texture(`${a}_${g}`, false, false);
       t.generateMipmaps = false; t.minFilter = LinearFilter;
       return t;
     });
-    const atlases: Record<string, Texture[]> = { shell: atlas("shell"), props: atlas("props") };
-    for (const m of json.meshes) this.add(m, buf, atlases);
-    await done;
+    const atlases: Record<string, Texture[]> = { shell: atlas("shell"), props: atlas("props") }, from = new Unpack(shapes);
+    for (const m of d.meshes) this.add(m, from, atlases);
+    if (from.left) throw new Error("room.bin and room.json don't match");
+    await Promise.all([...this.tex].map(async ([name, t]) => {
+      const at = d.small[name];
+      if (!at) throw new Error(`${name} isn't in small.bin`);
+      t.image = await picture(small.slice(at[0], at[0] + at[1]));
+      t.needsUpdate = true;
+    }));
   }
+
+  /** Swaps the small textures for the real ones, a couple of frames apart so nothing stutters. */
+  async sharpen() {
+    const queue = [...this.tex.keys()].sort((a, b) => rank(a) - rank(b));
+    let turn: Promise<unknown> = Promise.resolve();
+    const lane = async () => {
+      for (let name = queue.shift(); name && !this.gone; name = queue.shift()) {
+        const n = name;
+        try {
+          const im = await picture(await asset(`${n}.webp`));
+          await (turn = turn.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
+          if (this.gone) return;
+          const t = this.tex.get(n)!;
+          t.dispose(); // the new picture is a different size, so it needs a new place on the card
+          t.image = im; t.needsUpdate = true;
+        } catch { this.failed.push(n); } // the small one stays up
+      }
+    };
+    await Promise.all([lane(), lane(), lane(), lane()]);
+  }
+  dispose() { this.gone = true; this.tex.forEach((t) => t.dispose()); }
 
   material(info: MatInfo, defines: Record<string, string>, extra: Uniforms = {}) {
     const u: Uniforms = {
@@ -95,14 +100,15 @@ export class Room {
     return new ShaderMaterial({ vertexShader: roomVert, fragmentShader: roomFrag, uniforms: u, defines, side: DoubleSide });
   }
 
-  private add(m: MeshInfo, buf: ArrayBuffer, atlases: Record<string, Texture[]>) {
+  private add(m: MeshInfo, from: Unpack, atlases: Record<string, Texture[]>) {
     const g = new BufferGeometry();
-    g.setAttribute("position", new BufferAttribute(new Uint16Array(buf, m.p, m.nv * 4), 4, true));
-    g.setAttribute("normal", new BufferAttribute(new Int8Array(buf, m.n, m.nv * 4), 4, true));
-    g.setAttribute("a", new BufferAttribute(new Uint16Array(buf, m.a, m.nv * 2), 2, true));
-    if (m.b !== undefined) g.setAttribute("b", new BufferAttribute(new Uint16Array(buf, m.b, m.nv * 2), 2, true));
-    if (m.c !== undefined) g.setAttribute("c", new BufferAttribute(new Uint8Array(buf, m.c, m.nv * 4), 4, true));
-    g.setIndex(new BufferAttribute(m.wide ? new Uint32Array(buf, m.i, m.ni) : new Uint16Array(buf, m.i, m.ni), 1));
+    // same order as pack.mjs writes them
+    g.setAttribute("position", new BufferAttribute(from.values(new Uint16Array(m.nv * 4), 3, 4, m.nv), 4, true));
+    g.setAttribute("normal", new BufferAttribute(new Int8Array(from.values(new Uint8Array(m.nv * 4), 3, 4, m.nv).buffer), 4, true));
+    g.setAttribute("a", new BufferAttribute(from.values(new Uint16Array(m.nv * 2), 2, 2, m.nv), 2, true));
+    if (m.b) g.setAttribute("b", new BufferAttribute(from.values(new Uint16Array(m.nv * 2), 2, 2, m.nv), 2, true));
+    if (m.c) g.setAttribute("c", new BufferAttribute(from.values(new Uint8Array(m.nv * 4), 4, 4, m.nv), 4, true));
+    g.setIndex(new BufferAttribute(from.triangles(m.ni), 1));
     const lo = new Vector3(...m.lo), ex = new Vector3(...m.ex);
     g.boundingSphere = new Sphere(lo.clone().addScaledVector(ex, 0.5), ex.length() / 2);
 

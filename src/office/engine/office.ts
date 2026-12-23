@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CubeCamera, Euler, Group, HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, NoToneMapping,
   PerspectiveCamera, PlaneGeometry, Points, Quaternion, Raycaster, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, CylinderGeometry, Float32BufferAttribute, Texture, Frustum,
 } from "three";
-import { books, caseById, channels, discoveries, inDrawer, pins, slides } from "../content";
+import { books, boxes, caseById, channels, discoveries, inDrawer, pins, slides } from "../content";
 import { store, Action, Panel, Spot } from "../store";
 import { Sound } from "./audio";
 import { Post } from "./post";
@@ -11,7 +11,7 @@ import { Carousel, CODE, clockFace, doorSign, inks, nookNote, tabLabel, Televisi
 import { walkPose } from "./walker";
 import { beamFrag, beamVert, clockFrag, crtFrag, doorFrag, dustFrag, dustVert, inkFrag, packedVert, panelFrag, uvVert, windowFrag } from "./shaders";
 
-type Hot = { id: string; label: string; scope: string; lo: Vector3; hi: Vector3; off?: () => Vector3 | null; when?: () => boolean; run: (p: Vector3) => void; quiet?: boolean };
+type Hot = { id: string; label: string; scope: string; lo: Vector3; hi: Vector3; off?: () => Vector3 | null; when?: () => boolean; run: (p: Vector3) => void; quiet?: boolean; twin?: boolean };
 type Pose = { p: Vector3; q: Quaternion; fov: number };
 type Inset = { right?: number; bottom?: number };
 type Fly = { o: Mesh; v: Vector3; spin: Vector3; stuck: boolean; dead: boolean; hit?: Vector3 };
@@ -31,6 +31,8 @@ export class Office {
   readonly term: Terminal;
   readonly slides = new Carousel();
   readonly reduced: boolean;
+  /** A file to hand over as soon as there is light to read it by. */
+  waiting: string | null = null;
 
   private r: WebGLRenderer;
   private scene = new Scene();
@@ -118,7 +120,6 @@ export class Office {
   async boot() {
     this.room = new Room(this.scene, this.u, Math.min(8, this.r.capabilities.getMaxAnisotropy()));
     await this.room.load((p) => store.set({ progress: p }));
-    this.sound.load();
     if (this.dead) return;
     const d = this.room.data;
     this.u.uRange.value = d.ranges; this.u.uCurve.value = d.curve ?? 2;
@@ -130,7 +131,8 @@ export class Office {
     this.resize();
     this.cur = this.seat(); this.from = this.cur;
     this.r.compile(this.scene, this.cam);
-    this.slides.preload();
+    this.sound.load();
+    void this.room.sharpen().then(() => { if (!this.dead) this.slides.preload(); });
     store.set({ phase: "dark", progress: 1 });
     this.publish();
     this.last = performance.now();
@@ -287,8 +289,33 @@ export class Office {
     this.hs("switch", "Light switch", R, "switch", () => this.toggleOver());
     this.hs("door", "Door", R, "door", () => this.tryDoor());
     this.hs("urn", "Coffee urn", R, "urn", () => store.toast("Installed 2003. Never cleaned. Load bearing."));
+    this.evidence();
+    this.hs("calendar", "Calendar", R, { lo: V(-2.7, 1.57, -0.33), hi: V(-2.67, 1.87, -0.07) }, () => this.look("calendar", () => this.fit(V(-2.696, 1.72, -0.2), V(1, 0, 0), 0.34, 0.36, { bottom: 0.16 }), { type: "caption", title: "December", text: "I crossed out the 13th. I don't remember why, and nothing in my diary helps." }));
+    this.hs("area", "Poster", R, { lo: V(1.07, 1.24, 2.06), hi: V(1.63, 2.08, 2.1) }, () => this.look("area", () => this.fit(V(1.35, 1.66, 2.09), V(0, 0, -1), 0.62, 0.92, { bottom: 0.16 }), { type: "caption", title: "Area 51", text: "Souvenir. The gift shop is very normal and I was only in it for six hours." }));
+    this.hs("bin", "Bin", R, { lo: V(-1.39, 0, -1.65), hi: V(-1.09, 0.3, -1.35) }, () => { this.sound.paper(); store.toast(["First drafts.", "More first drafts.", "The second draft is in here too."][this.count("bin") % 3]); });
+    this.hs("valve", "Red valve", R, { lo: V(2.54, 1.36, -2.08), hi: V(2.66, 1.48, -1.98) }, () => { this.sound.handle(); store.toast("It turns. Nothing happens in here, so something must happen somewhere else."); });
+    this.hs("spares", "Box of slides", R, { lo: V(-2.37, 0.23, -0.35), hi: V(-2.07, 0.35, -0.01) }, () => store.toast("Spare slides. All blank when I hold them up to the light."));
     this.hs("vcr", "Video recorder", R, "vcr", () => store.toast("12:00. 12:00. 12:00."));
   }
+  /** Every cardboard box in the room. Same places as room.py puts them, and the labels go round in the same order. */
+  private evidence() {
+    const at: { which: number; c: Vector3; n: Vector3 }[] = [], back = V(0, 0, -1);
+    let k = 0;
+    [0.12, 0.7, 1.28].forEach((y, i) => { for (let j = 0; j < 5; j++) if (!(i === 1 && j === 3) && !(i === 2 && j === 1)) at.push({ which: k++ % 3, c: V(-1.51 + j * 0.43, y + 0.148, 1.86), n: back }); });
+    at.push({ which: 1, c: V(2.3, 0.135, 0.42), n: V(-1, 0, 0) }, { which: 2, c: V(2.32, 0.407, 0.4), n: V(-1, 0, 0) }, { which: 0, c: V(-2.44, this.box("cabinet0").hi.y + 0.115, -1.9), n: V(0, 0, 1) });
+    // the tidiest one to walk up to comes first, so that's where the index and the keyboard go
+    at.sort((a, b) => Math.abs(a.c.y - 1.43) - Math.abs(b.c.y - 1.43));
+    const seen = new Set<number>();
+    at.forEach(({ which, c, n }, i) => {
+      const b = boxes[which], twin = seen.has(which), half = V(0.19, 0.135, 0.19);
+      seen.add(which);
+      this.hs(twin ? `box-${b.id}-${i}` : `box-${b.id}`, `Evidence: ${b.label[0].toLowerCase()}${b.label.slice(1)}`, "room", { lo: c.clone().sub(half), hi: c.clone().add(half) }, () => {
+        this.sound.paper();
+        this.look(`box-${i}`, () => this.fit(c.clone().addScaledVector(n, 0.18), n.clone().add(V(0, 0.18, 0)), 0.5, 0.42, this.sheet()), { type: "box", id: b.id });
+      }, { twin });
+    });
+  }
+  openBox(id: string) { this.use(`box-${id}`); }
   private counts = new Map<string, number>();
   private count(k: string) { const n = this.counts.get(k) ?? 0; this.counts.set(k, n + 1); return n; }
 
@@ -299,7 +326,7 @@ export class Office {
   }
   private publish() {
     const f = this.focus;
-    const list: Spot[] = this.active().filter((h) => (f ? h.scope === f : h.scope === "room")).map((h) => ({ id: h.id, label: h.label }));
+    const list: Spot[] = this.active().filter((h) => !h.twin && (f ? h.scope === f : h.scope === "room")).map((h) => ({ id: h.id, label: h.label }));
     store.set({ spots: list });
   }
   private pick(nx: number, ny: number): { h: Hot; p: Vector3 } | null {
@@ -633,6 +660,8 @@ export class Office {
     this.later(0.9, () => this.toggleOver(true));
     this.later(2.6, () => { this.lv.tv = 0; this.powerTv(true); });
     const touch = matchMedia("(pointer: coarse)").matches;
+    const file = this.waiting;
+    if (file) this.later(this.reduced ? 0.4 : 2, () => { if (!this.focus && !store.get().panel) this.openCase(file); });
     this.later(3.6, () => { if (!this.focus) store.toast(touch ? "Drag to look around. Tap anything." : "Drag to look around. Click anything.", 5200); });
     this.fig.at = this.t + 14; this.ghost.next = this.t + 38;
     this.publish();
@@ -978,6 +1007,7 @@ export class Office {
     cancelAnimationFrame(this.raf);
     this.abort.abort();
     this.sound.stop();
+    this.room?.dispose();
     this.post.dispose();
     this.cube?.forEach((c) => c.dispose());
     this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); (m.material as ShaderMaterial | undefined)?.dispose?.(); });

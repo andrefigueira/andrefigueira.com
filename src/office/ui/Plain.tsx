@@ -1,7 +1,8 @@
-/* eslint-disable @next/next/no-img-element -- static export, already sized */
-import { contact, drawers, inDrawer, intro, pins } from "../content";
+/* eslint-disable @next/next/no-img-element, @next/next/no-html-link-for-pages -- static export, already sized, and every page decides afresh whether to show the office */
+import { boxes, cases, contact, drawers, filePath, inDrawer, intro, pins, type Case } from "../content";
 
 const years = ["card2003", "card2006", "card2014", "clip7b", "card2022", "postcard"];
+const github = (repo: string) => `https://github.com/andrefigueira/${repo}`;
 
 /** Everything in the office as an ordinary page. This is what search engines, screen readers and slow connections get. */
 export function Plain() {
@@ -36,25 +37,71 @@ export function Plain() {
               <h3>{d}</h3>
               {inDrawer(i).map((c) => (
                 <article key={c.id} id={c.id}>
-                  <h4>{c.link ? <a href={c.link}>{c.title}</a> : c.title}</h4>
+                  <h4><a href={`${filePath(c.id)}?plain`}>{c.title}</a></h4>
                   <p className="plain-meta">{c.kind}, {c.year}. {c.status}.</p>
                   {c.photos[0] && <img src={c.photos[0].src} loading="lazy" decoding="async" alt={c.photos[0].alt} />}
-                  {c.body.map((b) => <p key={b.slice(0, 20)}>{b}</p>)}
-                  <dl>{c.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                  <p>{c.body[0]}</p>
+                  {c.link && <p><a href={c.link}>Visit {c.linkLabel}</a></p>}
                 </article>
               ))}
             </div>
           ))}
         </section>
+        <section id="boxes">
+          <h2>Evidence boxes</h2>
+          <p>Old side projects and things I gave up on. Most of the code is still up.</p>
+          {boxes.map((b) => (
+            <div key={b.id}>
+              <h3>{b.label}</h3>
+              <dl className="plain-junk">{b.items.map((i) => <div key={i.name}><dt>{i.repo ? <a href={github(i.repo)}>{i.name}</a> : i.name}, {i.year}</dt><dd>{i.text}</dd></div>)}</dl>
+            </div>
+          ))}
+        </section>
         <section id="research">
           <h2>Research</h2>
-          {inDrawer(6).map((c) => <div key={c.id}><h3>{c.title}</h3>{c.body.map((b) => <p key={b.slice(0, 20)}>{b}</p>)}</div>)}
+          {inDrawer(6).map((c) => <div key={c.id}><h3><a href={`${filePath(c.id)}?plain`}>{c.title}</a></h3>{c.body.map((b) => <p key={b.slice(0, 20)}>{b}</p>)}</div>)}
         </section>
-        <section id="contact">
-          <h2>Contact</h2>
-          <ul>{contact.map((c) => <li key={c.label}><span>{c.label}</span><a href={c.href}>{c.value}</a></li>)}</ul>
-        </section>
+        <Contact />
       </main>
     </div>
+  );
+}
+
+/** One file on its own page, for anybody sent a link to it. */
+export function PlainFile({ c }: { c: Case }) {
+  const next = cases[(cases.indexOf(c) + 1) % cases.length];
+  return (
+    <div className="plain">
+      <header>
+        <p className="plain-name"><a href="/?plain">{intro.name}</a></p>
+        <nav aria-label="Main"><a href="/?plain#work">Work</a><a href="/?plain#about">About</a><a href="#contact">Contact</a></nav>
+      </header>
+      <main>
+        <article className="plain-file">
+          <h1>{c.title}</h1>
+          <p className="plain-line">{c.kind}, {c.year}. {c.status}.</p>
+          {c.photos[0] && <img src={c.photos[0].src} alt={c.photos[0].alt} fetchPriority="high" />}
+          {c.body.map((b) => <p key={b.slice(0, 20)}>{b}</p>)}
+          {c.more?.map((s) => <section key={s.title}><h2>{s.title}</h2>{s.text.map((t) => <p key={t.slice(0, 20)}>{t}</p>)}</section>)}
+          {c.photos.slice(1).map((p) => <img key={p.src} src={p.src} alt={p.alt} loading="lazy" />)}
+          <dl>{c.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <p className="plain-onward">
+            {c.link && <a href={c.link}>Visit {c.linkLabel}</a>}
+            <a href="./" data-enter>See this file in the basement office</a>
+            <a href={`${filePath(next.id)}?plain`}>Next file: {next.title}</a>
+          </p>
+        </article>
+        <Contact />
+      </main>
+    </div>
+  );
+}
+
+function Contact() {
+  return (
+    <section id="contact">
+      <h2>Contact</h2>
+      <ul>{contact.map((c) => <li key={c.label}><span>{c.label}</span><a href={c.href}>{c.value}</a></li>)}</ul>
+    </section>
   );
 }
