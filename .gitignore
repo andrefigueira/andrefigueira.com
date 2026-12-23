@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# room bake intermediates
+/tools/room/build/
+
+# python
+__pycache__/
