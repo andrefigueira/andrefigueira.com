@@ -108,6 +108,7 @@ function Dark({ dark, progress, onLight }: { dark: boolean; progress: number; on
   const n = Math.min(lines.length, 1 + Math.floor(progress * lines.length));
   return (
     <div className="of-dark">
+      <h1 className="of-name">André Figueira</h1>
       <div className="of-dark-in">
         <p className="of-steps">{lines.slice(0, dark ? lines.length : n).map((l) => <span key={l}>{l}</span>)}</p>
         {dark

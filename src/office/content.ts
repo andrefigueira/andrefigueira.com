@@ -269,6 +269,7 @@ export const contact = [
 
 export const intro = {
   name: "André Figueira",
+  hello: "I'm André Figueira, a software engineer in Guildford, UK.",
   line: "Head of Engineering by day. Games, tools and unexplained things by night.",
   about: [
     "I've been building software since 2003. These days I'm Head of Engineering at FootBalance, and before that I spent ten years at Eagle Eye, where I designed the event system behind some very large supermarkets.",
