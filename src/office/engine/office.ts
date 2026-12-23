@@ -86,7 +86,7 @@ export class Office {
   private clock = { off: 0, spin: 0, target: 0, base: 0 };
   private ufoSpin = 0.15; private ufoA = 0;
   private finale = 0;
-  private dpr: number; private slow = 0; private frames = 0;
+  private dpr: number; private slow = 0; private frames = 0; private crawl = 0;
   private lastSec = -1;
 
   constructor(private canvas: HTMLCanvasElement, private fonts: { type: string; pen: string; label: string }) {
@@ -745,6 +745,9 @@ export class Office {
     this.raf = requestAnimationFrame(this.frame);
     const raw = (now - this.last) / 1000, dt = Math.min(raw, 0.05);
     this.last = now; this.t += dt; this.frames++;
+    // half a second a frame before the lamp is even on: this machine can't draw the room, so read it instead
+    this.crawl = raw > 0.5 ? this.crawl + 1 : 0;
+    if (this.crawl > 5 && store.get().phase === "dark" && !location.search.includes("office")) { cancelAnimationFrame(this.raf); store.set({ phase: "failed" }); return; }
     // drop resolution once if the machine is struggling
     this.slow = damp(this.slow, raw, 1.2, dt);
     if (this.frames > 150 && this.slow > 0.026 && this.dpr > 1) { this.dpr = Math.max(1, this.dpr - 0.35); this.frames = 0; this.slow = 0.016; this.resize(); }

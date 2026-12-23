@@ -25,7 +25,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0b0c0b", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 // Decide before first paint which version to show, so nobody sees one flash into the other.
-const choose = `try{var d=document.documentElement,q=location.search,c=navigator.connection;if(q.indexOf("plain")<0&&!(c&&c.saveData)&&"DecompressionStream" in window&&document.createElement("canvas").getContext("webgl2"))d.classList.add("office")}catch(e){}`;
+// The office needs real graphics hardware. Drawn in software it runs at about one frame a second,
+// so those machines get the plain page unless they ask for the office with ?office.
+const choose = `try{var d=document.documentElement,q=location.search,c=navigator.connection,g="DecompressionStream" in window&&document.createElement("canvas").getContext("webgl2");
+if(g&&q.indexOf("plain")<0){var x=g.getExtension("WEBGL_debug_renderer_info"),n=String(g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER)),l=g.getExtension("WEBGL_lose_context");
+if(q.indexOf("office")>0||!(c&&c.saveData)&&!/swiftshader|llvmpipe|softpipe|software|basic render/i.test(n))d.classList.add("office");l&&l.loseContext()}}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

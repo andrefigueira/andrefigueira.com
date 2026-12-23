@@ -17,7 +17,13 @@ export function Office() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (!root.classList.contains("office")) return;
+    if (!root.classList.contains("office")) {
+      // from the plain page, "go down and have a look" means it, whatever we think of the graphics card
+      const enter = document.querySelector<HTMLAnchorElement>("[data-enter]");
+      const go = (ev: Event) => { ev.preventDefault(); location.href = "./?office"; };
+      enter?.addEventListener("click", go);
+      return () => enter?.removeEventListener("click", go);
+    }
     let dead = false;
     let e: Engine | null = null;
     const plain = () => { root.classList.remove("office"); };
