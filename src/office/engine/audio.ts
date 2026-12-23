@@ -30,7 +30,7 @@ export class Sound {
   private fx: { buf: AudioBuffer; off: number } | null = null;
   private last: Record<string, number> = {};
   private beds: Partial<Record<"rain" | "vent" | "lights" | "projfan" | "pcfan", GainNode>> = {};
-  private want: Record<string, number> = { rain: 0.62, vent: 0.3, lights: 0, projfan: 0, pcfan: 0.05 };
+  private want: Record<string, number> = { rain: 0.05, vent: 0, lights: 0, projfan: 0, pcfan: 0 }; // close to silence: the room is for the music and the things you touch
   private held = 1;
   private tvHiss!: GainNode;
   private crt!: GainNode;
@@ -166,8 +166,8 @@ export class Sound {
   private settle = () => {
     if (this.held > 0.5 && this.ctx?.state === "running") {
       const r = Math.random();
-      if (r < 0.42) this.hit("building", "upstairs", 0.42, { vary: 0.1, wet: 0.9 });
-      else if (r < 0.74) this.hit("thunder", "outside", 0.75, { vary: 0.16, wet: 0.3 });
+      if (r < 0.42) this.hit("building", "upstairs", 0.2, { vary: 0.1, wet: 0.9 });
+      else if (r < 0.74) this.hit("thunder", "outside", 0.3, { vary: 0.16, wet: 0.3 });
       else this.hit("chair", "chair", 0.16, { vary: 0.12 });
     }
     this.roomTimer = window.setTimeout(this.settle, 26000 + Math.random() * 38000);
@@ -231,12 +231,12 @@ export class Sound {
   // ---- things you touch
   click() { this.hit("switch", "desk", 0.3); }
   lamp() { this.hit("switch", "lamp", 0.5, { take: 1 }); }
-  tick() { this.hit("tick", "clock", 0.1, { vary: 0.02, wet: 0.8 }); }
+  tick() { this.hit("tick", "clock", 0.045, { vary: 0.02, wet: 0.8 }); }
   breaker() { this.hit("breaker", "lights", 0.75, { vary: 0.03 }); }
   flick() {
     this.hit("switch", "lights", 0.12, { rate: 1.7, vary: 0.4 });
     const g = this.beds.lights, c = this.ctx;
-    if (g && c) { g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(this.want.lights * 1.9 * this.held, c.currentTime); g.gain.setTargetAtTime(this.want.lights * this.held, c.currentTime + 0.05, 0.05); }
+    if (g && c) { g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(this.want.lights * 6 * this.held, c.currentTime); g.gain.setTargetAtTime(this.want.lights * this.held, c.currentTime + 0.05, 0.05); }
   }
   drawer(open: boolean) { this.hit(open ? "open" : "shut", "cabinet", open ? 0.62 : 0.55, { vary: 0.08 }); }
   locked() { this.hit("rattle", "cabinet", 0.6); }
@@ -253,8 +253,8 @@ export class Sound {
   channel() { this.hit("dial", "tv", 0.72); this.burst({ f: 5000, q: 0.5, g: 0.05, dur: 0.2, t: 0.06, pan: 0.4 }); }
   tvOn(v: boolean) { this.hit(v ? "tvon" : "switch", "tv", v ? 0.8 : 0.4, { vary: 0 }); this.ramp(this.crt, v ? 0.0012 : 0, 0.3); if (!v) this.ramp(this.tvHiss, 0); }
   hiss(v: number) { this.ramp(this.tvHiss, v * 1.6, 0.05); }
-  projector(v: boolean) { this.hit("switch", "proj", 0.5); this.want.projfan = v ? 0.34 : 0; this.mix(0.5); }
-  overhead(v: boolean) { this.want.lights = v ? 0.13 : 0; this.mix(0.05); }
+  projector(v: boolean) { this.hit("switch", "proj", 0.5); this.want.projfan = v ? 0.1 : 0; this.mix(0.5); }
+  overhead(v: boolean) { this.want.lights = v ? 0.015 : 0; this.mix(0.05); }
   throwPencil() { this.burst({ f: 900, to: 2600, q: 1.2, g: 0.06, dur: 0.16 }); }
   thunk() { this.hit("pencil", "ceiling", 0.5, { rate: 0.7, low: 1800 }); }
   clatter() { this.hit("pencil", [0, 0.05, -1], 0.55, { vary: 0.14 }); }
@@ -263,8 +263,8 @@ export class Sound {
   handle() { this.hit("handle", "door", 0.8); }
   creak() { this.hit("chair", "chair", 0.2, { vary: 0.12 }); }
   /** One footfall on the pavement above, at x metres along the window. */
-  step(x: number, g = 1) { this.hit("step", [x, 2.3, -2.6], 0.62 * g, { vary: 0.08, wet: 0.35 }); }
-  car(right: boolean) { const a: At = [-5.5, 2.6, -5], b: At = [2.5, 2.6, -5]; this.hit("car", right ? a : b, 0.95, { t: 0.95, vary: 0.1, wet: 0.2, to: right ? b : a }); }
+  step(x: number, g = 1) { this.hit("step", [x, 2.3, -2.6], 0.34 * g, { vary: 0.08, wet: 0.35 }); }
+  car(right: boolean) { const a: At = [-5.5, 2.6, -5], b: At = [2.5, 2.6, -5]; this.hit("car", right ? a : b, 0.22, { t: 0.95, vary: 0.1, wet: 0.2, to: right ? b : a }); }
   sting() { [110, 116.5, 164.8].forEach((f, i) => this.tone({ f, g: 0.09, dur: 2.6, a: 0.7, t: i * 0.04, type: "triangle" })); }
   found() { this.tone({ f: 659, g: 0.05, dur: 0.7, a: 0.01 }); this.tone({ f: 988, g: 0.045, dur: 1.1, t: 0.12, a: 0.01 }); }
   rumble(v: number, t = 1.2) { this.ramp(this.rumbleG, v, t); }
